@@ -1,27 +1,24 @@
 use crate::{AppState, GoLink, GoLinkRequest};
 use actix_web::{web, HttpResponse, Result};
 
-pub async fn redirect(
-    path: web::Path<String>,
-    data: web::Data<AppState>,
-) -> Result<HttpResponse> {
+pub async fn redirect(path: web::Path<String>, data: web::Data<AppState>) -> Result<HttpResponse> {
     let full_path = path.into_inner();
-    
+
     // First, try exact match
-    if let Some(url) = data.use_link(&full_path) {
+    if let Ok(Some(url)) = data.use_link(&full_path).await {
         Ok(HttpResponse::Found()
             .append_header(("Location", url))
             .finish())
-    } 
+    }
     // Then, try dynamic match
-    else if let Some(url) = data.use_dynamic_link(&full_path) {
+    else if let Ok(Some(url)) = data.use_dynamic_link(&full_path).await {
         Ok(HttpResponse::Found()
             .append_header(("Location", url))
             .finish())
     } else {
         // Extract just the short name (before any slash) for quick create
         let short_name = full_path.split('/').next().unwrap_or(&full_path);
-        
+
         Ok(HttpResponse::NotFound()
             .content_type("text/html")
             .body(format!(
@@ -232,16 +229,20 @@ pub async fn redirect(
 }
 
 pub async fn api_list_links(data: web::Data<AppState>) -> Result<HttpResponse> {
-    let links = data.list_links();
-    Ok(HttpResponse::Ok().json(links))
+    match data.list_links().await {
+        Ok(links) => Ok(HttpResponse::Ok().json(links)),
+        Err(_) => Ok(HttpResponse::InternalServerError().body("Database error")),
+    }
 }
 
 pub async fn api_create_link(
     link: web::Json<GoLinkRequest>,
     data: web::Data<AppState>,
 ) -> Result<HttpResponse> {
-    let golink = data.create_link(link.into_inner());
-    Ok(HttpResponse::Ok().json(golink))
+    match data.create_link(link.into_inner()).await {
+        Ok(golink) => Ok(HttpResponse::Ok().json(golink)),
+        Err(_) => Ok(HttpResponse::InternalServerError().body("Failed to create link")),
+    }
 }
 
 pub async fn api_update_link(
@@ -250,11 +251,11 @@ pub async fn api_update_link(
     data: web::Data<AppState>,
 ) -> Result<HttpResponse> {
     let short = path.into_inner();
-    
-    if let Some(updated) = data.update_link(&short, link.into_inner()) {
-        Ok(HttpResponse::Ok().json(updated))
-    } else {
-        Ok(HttpResponse::NotFound().body("Link not found"))
+
+    match data.update_link(&short, link.into_inner()).await {
+        Ok(Some(updated)) => Ok(HttpResponse::Ok().json(updated)),
+        Ok(None) => Ok(HttpResponse::NotFound().body("Link not found")),
+        Err(_) => Ok(HttpResponse::InternalServerError().body("Database error")),
     }
 }
 
@@ -263,24 +264,25 @@ pub async fn api_delete_link(
     data: web::Data<AppState>,
 ) -> Result<HttpResponse> {
     let short = path.into_inner();
-    
-    if data.delete_link(&short) {
-        Ok(HttpResponse::Ok().body("Link deleted"))
-    } else {
-        Ok(HttpResponse::NotFound().body("Link not found"))
+
+    match data.delete_link(&short).await {
+        Ok(true) => Ok(HttpResponse::Ok().body("Link deleted")),
+        Ok(false) => Ok(HttpResponse::NotFound().body("Link not found")),
+        Err(_) => Ok(HttpResponse::InternalServerError().body("Database error")),
     }
 }
 
 pub async fn api_export(data: web::Data<AppState>) -> Result<HttpResponse> {
-    let links = data.list_links();
-    
-    Ok(HttpResponse::Ok()
-        .content_type("application/json")
-        .append_header((
-            "Content-Disposition",
-            "attachment; filename=\"golinks-export.json\"",
-        ))
-        .json(links))
+    match data.list_links().await {
+        Ok(links) => Ok(HttpResponse::Ok()
+            .content_type("application/json")
+            .append_header((
+                "Content-Disposition",
+                "attachment; filename=\"golinks-export.json\"",
+            ))
+            .json(links)),
+        Err(_) => Ok(HttpResponse::InternalServerError().body("Database error")),
+    }
 }
 
 pub async fn api_import(
@@ -288,23 +290,30 @@ pub async fn api_import(
     data: web::Data<AppState>,
 ) -> Result<HttpResponse> {
     let mut imported = 0;
-    
+    let mut errors = 0;
+
     for link in links.iter() {
-        data.links.insert(link.short.clone(), link.clone());
-        imported += 1;
+        let request = GoLinkRequest {
+            short: link.short.clone(),
+            url: link.url.clone(),
+            is_dynamic: link.is_dynamic,
+        };
+
+        match data.create_link(request).await {
+            Ok(_) => imported += 1,
+            Err(_) => errors += 1,
+        }
     }
-    
-    let _ = data.save_to_file();
-    
+
     Ok(HttpResponse::Ok().json(serde_json::json!({
         "imported": imported,
-        "total": data.links.len()
+        "errors": errors,
+        "total": imported + errors
     })))
 }
 
 pub async fn admin_panel() -> Result<HttpResponse> {
-    Ok(HttpResponse::Ok().content_type("text/html").body(
-        include_str!("admin.html")
-    ))
+    Ok(HttpResponse::Ok()
+        .content_type("text/html")
+        .body(include_str!("admin.html")))
 }
-

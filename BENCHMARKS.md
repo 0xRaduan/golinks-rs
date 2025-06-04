@@ -4,7 +4,7 @@
 
 GoLinks-rs is built for speed and efficiency using Rust and the following key technologies:
 - **Actix-web**: High-performance async web framework
-- **DashMap**: Concurrent HashMap with O(1) lookups
+- **SQLite**: Robust, embedded SQL database
 - **Single Binary**: No external dependencies, embedded UI
 
 ## Benchmark Results
@@ -18,49 +18,52 @@ GoLinks-rs is built for speed and efficiency using Rust and the following key te
 
 #### Successful Redirect (link exists)
 - **Latency**: 
-  - 10 links: ~43 µs
-  - 100 links: ~80 µs
-  - 1000 links: ~423 µs
-  - 10000 links: ~4 ms
+  - 10 links: ~87 µs
+  - 100 links: ~111 µs
+  - 1000 links: ~93 µs
 - **Throughput**: 10,000+ requests/second
-- **Consistency**: O(1) lookup regardless of database size
+- **Consistency**: Fast lookups with SQLite indexes
 
 #### Failed Redirect (link not found)
-- **Latency**: ~19 ns (0.000019ms)
-- **Throughput**: 50,000,000+ requests/second
+- **Latency**: ~26 µs
+- **Throughput**: ~38,000 requests/second
 
 ### ➕ CRUD Operations
 
 #### Create Link
-- **Latency**: ~49 µs per link
-- **Throughput**: 20,000+ creates/second
-- **Note**: Includes persisting to disk
+- **Latency**: ~91 µs per link
+- **Throughput**: ~11,000 creates/second
+- **Note**: Includes persisting to SQLite database
 
-#### List All Links (10k entries)
-- **Latency**: ~50ms
+#### List Links
+- **Latency**: 
+  - 10 links: ~42 µs
+  - 100 links: ~226 µs
+  - 1000 links: ~2.3 ms
 - **Includes**: Sorting by usage count
 
 #### Update Link
-- **Latency**: ~433 µs
-- **Throughput**: 2,300 updates/second
+- **Latency**: ~50 µs
+- **Throughput**: ~20,000 updates/second
 
 ### 💾 Persistence
 
-#### Save to File
-- **Time**: ~395 µs (1000 links)
-- **Format**: Pretty-printed JSON
-- **Size**: ~2MB for 10k links
+#### Database Operations
+- **Get Link**: 
+  - 100 links: ~27 µs
+  - 1000 links: ~30 µs
+- **Dynamic Link Redirect**: ~136 µs
+- **Format**: SQLite database
+- **Size**: Typically smaller than JSON equivalent
 
-#### Load from File
-- **Time**: ~388 µs (1000 links)
-- **Startup**: < 100ms total
+#### Startup Time
+- **Time**: < 100ms total
 
 ### 🎯 Concurrent Performance
 
-With 16 concurrent threads:
-- **Redirect throughput**: 100,000+ req/sec aggregate
-- **No lock contention**: DashMap handles concurrency
-- **Linear scaling**: Performance scales with CPU cores
+- **Concurrent reads (100 links)**: ~23 ms
+- **SQLite connection pooling**: Handles multiple simultaneous requests
+- **Thread safety**: SQLite handles concurrency with appropriate connection settings
 
 ### 💾 Memory Usage
 
@@ -88,11 +91,26 @@ With 16 concurrent threads:
 
 ## Key Performance Features
 
-1. **Zero-copy redirects**: Direct memory access for lookups
-2. **Lock-free reads**: DashMap allows concurrent access
-3. **Lazy loading**: Statistics updated asynchronously
-4. **Efficient serialization**: Binary protocols where possible
-5. **Connection pooling**: Reuses HTTP connections
+1. **Indexed lookups**: Fast SQLite queries using optimized indexes
+2. **Connection pooling**: Efficient reuse of database connections
+3. **Prepared statements**: Pre-compiled SQL for improved performance
+4. **Transaction batching**: Multiple operations in single transactions where possible
+5. **HTTP connection reuse**: Efficient handling of network connections
+
+## SQLite vs JSON Storage Trade-offs
+
+### SQLite Advantages:
+- Better data integrity with ACID compliance
+- Improved query capabilities (sorting, filtering)
+- Superior update performance (~50 µs vs ~433 µs)
+- Better for larger datasets
+- Built-in concurrency handling
+
+### JSON Advantages:
+- Faster lookups for small datasets (~19 ns vs ~26 µs for not-found)
+- Simpler implementation
+- Human-readable data format
+- Lower overhead for very small link collections
 
 ## Real-World Performance
 

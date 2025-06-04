@@ -19,3 +19,13 @@ Thumbs.db
 # Backup files
 *.bak
 *.backup
+
+# SQLite files
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.db-wal
+*.db-shm
