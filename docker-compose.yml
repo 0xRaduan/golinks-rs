@@ -17,15 +17,24 @@ services:
       # Database location (inside container)
       - DATABASE_URL=sqlite:/app/data/golinks.db
       
-      # Optional: Set authentication token
-      # - GOLINKS_AUTH_TOKEN=your-secret-token
+      # Security: IP Allowlist (optional)
+      # Uncomment to restrict access to specific IPs/networks
+      # - GOLINKS_IP_ALLOWLIST=192.168.1.0/24,10.0.0.0/8
+      
+      # Security: Admin panel authentication (optional)
+      # Uncomment both to enable HTTP Basic Auth for admin panel
+      # - GOLINKS_AUTH_USER=admin
+      # - GOLINKS_AUTH_PASS=changeme
+      
+      # Reverse proxy support (optional)
+      # - GOLINKS_TRUST_PROXY=true
       
       # Logging level
       - RUST_LOG=info
     
     # Health check
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/_/admin"]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/_/health"]
       interval: 30s
       timeout: 10s
       retries: 3

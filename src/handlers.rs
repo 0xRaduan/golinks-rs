@@ -1,8 +1,17 @@
-use crate::{AppState, GoLink, GoLinkRequest};
+use crate::{auth::check_basic_auth, AppState, GoLink, GoLinkRequest};
 use actix_web::{web, HttpResponse, Result};
+use actix_web_httpauth::extractors::basic::BasicAuth;
+use serde_json::json;
 
 pub async fn redirect(path: web::Path<String>, data: web::Data<AppState>) -> Result<HttpResponse> {
     let full_path = path.into_inner();
+
+    // Special case: redirect root to admin panel
+    if full_path.is_empty() || full_path == "/" {
+        return Ok(HttpResponse::Found()
+            .append_header(("Location", "/_/admin"))
+            .finish());
+    }
 
     // First, try exact match
     if let Ok(Some(url)) = data.use_link(&full_path).await {
@@ -312,8 +321,19 @@ pub async fn api_import(
     })))
 }
 
-pub async fn admin_panel() -> Result<HttpResponse> {
+pub async fn admin_panel(auth: Option<BasicAuth>) -> Result<HttpResponse> {
+    // Check basic auth if configured
+    check_basic_auth(auth).await?;
+    
     Ok(HttpResponse::Ok()
         .content_type("text/html")
         .body(include_str!("admin.html")))
+}
+
+pub async fn health_check() -> Result<HttpResponse> {
+    Ok(HttpResponse::Ok().json(json!({
+        "status": "healthy",
+        "service": "golinks",
+        "timestamp": chrono::Utc::now().to_rfc3339()
+    })))
 }

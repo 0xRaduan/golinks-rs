@@ -14,7 +14,8 @@ A fast, self-hosted URL shortener service written in Rust that allows you to cre
 - 📦 **Import/Export** - Backup and restore your links
 - 🐳 **Docker ready** - One-command deployment with Docker
 - 🔧 **Configurable** - Environment variables for all settings
-- 🔒 **Optional auth** - Protect your instance with token authentication
+- 🔒 **Security features** - IP allowlist and HTTP Basic Auth for admin panel
+- 🏥 **Health checks** - Built-in endpoint for monitoring
 
 ## Performance
 
@@ -132,7 +133,10 @@ GoLinks can be configured using environment variables:
 | `GOLINKS_HOST` | `127.0.0.1` | Host to bind to (use `0.0.0.0` for all interfaces) |
 | `GOLINKS_PORT` | `8080` | Port to listen on |
 | `DATABASE_URL` | `sqlite:golinks.db` | SQLite database path |
-| `GOLINKS_AUTH_TOKEN` | _(none)_ | Optional token for API authentication |
+| `GOLINKS_IP_ALLOWLIST` | _(none)_ | Comma-separated IP addresses/CIDR blocks |
+| `GOLINKS_AUTH_USER` | _(none)_ | Username for admin panel (requires AUTH_PASS) |
+| `GOLINKS_AUTH_PASS` | _(none)_ | Password for admin panel (requires AUTH_USER) |
+| `GOLINKS_TRUST_PROXY` | _(none)_ | Set to `true` when behind reverse proxy |
 | `RUST_LOG` | `info` | Log level (trace, debug, info, warn, error) |
 
 See `.env.example` for a complete configuration template.
@@ -168,7 +172,13 @@ services:
     volumes:
       - ./data:/app/data
     environment:
-      - GOLINKS_AUTH_TOKEN=your-secret-token
+      # Restrict to VPN network
+      - GOLINKS_IP_ALLOWLIST=10.8.0.0/24
+      # Secure admin panel
+      - GOLINKS_AUTH_USER=admin
+      - GOLINKS_AUTH_PASS=secure-password-here
+      # If behind reverse proxy
+      - GOLINKS_TRUST_PROXY=true
       - RUST_LOG=info
     restart: always
 ```
