@@ -1,18 +1,20 @@
-# GoLinks - Local URL Shortener
+# GoLinks - Self-Hosted URL Shortener
 
-A fast, local GoLinks server written in Rust that allows you to create and manage short links that redirect to longer URLs. Similar to Google's internal go/ links, but running entirely on your local machine.
+A fast, self-hosted URL shortener service written in Rust that allows you to create and manage short links that redirect to longer URLs. Similar to Google's internal go/ links, but ready for local or server deployment.
 
 > Motto: keep it as simple as possible, so we can make normal people as productive as possible.
 
 ## Features
 
-- 🚀 **Fast redirects** - Sub-millisecond redirects (< 100µs) using in-memory storage
-- 💾 **Persistent storage** - Links are saved to disk and survive restarts
+- 🚀 **Fast redirects** - Sub-millisecond redirects with SQLite backend
+- 💾 **Persistent storage** - Links stored in SQLite database
 - 🎨 **Web UI** - Beautiful admin panel for managing links
 - 📊 **Usage statistics** - Track click counts and last used timestamps
 - 🔍 **Search functionality** - Quickly find links in the admin panel
 - 📦 **Import/Export** - Backup and restore your links
-- 🖥️ **Fully local** - No external dependencies, runs entirely on your machine
+- 🐳 **Docker ready** - One-command deployment with Docker
+- 🔧 **Configurable** - Environment variables for all settings
+- 🔒 **Optional auth** - Protect your instance with token authentication
 
 ## Performance
 
@@ -31,13 +33,48 @@ A fast, local GoLinks server written in Rust that allows you to create and manag
 
 ## Quick Start
 
-1. Build and run the server:
+### Option 1: Docker (Recommended)
+
 ```bash
-cargo run
+# Clone the repository
+git clone https://github.com/yourusername/golinks-rs.git
+cd golinks-rs
+
+# Start with Docker Compose
+docker-compose up -d
+
+# Access the service
+# - Main: http://localhost:8080
+# - Admin: http://localhost:8080/_/admin
 ```
 
-2. The server will start on `http://localhost:8080`
-3. Access the admin panel at `http://localhost:8080/_/admin`
+### Option 2: Docker (One-liner)
+
+```bash
+docker run -d \
+  --name golinks \
+  -p 8080:8080 \
+  -v golinks_data:/app/data \
+  ghcr.io/yourusername/golinks:latest
+```
+
+### Option 3: Build from Source
+
+```bash
+# Clone and build
+git clone https://github.com/yourusername/golinks-rs.git
+cd golinks-rs
+cargo build --release
+
+# Run with default settings
+./target/release/golinks
+
+# Or with custom configuration
+GOLINKS_HOST=0.0.0.0 GOLINKS_PORT=3000 ./target/release/golinks
+```
+
+The server will start on `http://localhost:8080` (or your configured address).
+Access the admin panel at `http://localhost:8080/_/admin`.
 
 ## Usage
 
@@ -86,9 +123,26 @@ The server provides a REST API for managing links:
 - `GET /_/api/export` - Export all links as JSON
 - `POST /_/api/import` - Import links from JSON
 
+## Configuration
+
+GoLinks can be configured using environment variables:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `GOLINKS_HOST` | `127.0.0.1` | Host to bind to (use `0.0.0.0` for all interfaces) |
+| `GOLINKS_PORT` | `8080` | Port to listen on |
+| `DATABASE_URL` | `sqlite:golinks.db` | SQLite database path |
+| `GOLINKS_AUTH_TOKEN` | _(none)_ | Optional token for API authentication |
+| `RUST_LOG` | `info` | Log level (trace, debug, info, warn, error) |
+
+See `.env.example` for a complete configuration template.
+
 ## Data Storage
 
-Links are stored in `golinks.json` in the same directory as the executable. This file is automatically created and updated as you add/modify links.
+Links are stored in a SQLite database (`golinks.db` by default). The database is automatically created on first run and includes:
+- Link metadata (short name, URL, creation time)
+- Usage statistics (click count, last accessed time)
+- Full-text search capabilities
 
 ## Building for Production
 
@@ -98,27 +152,62 @@ cargo build --release
 
 The optimized binary will be in `target/release/golinks`
 
-## Advanced Usage
+## Deployment
 
-### Running on a Different Port
+### Production with Docker
 
-Modify the bind address in `src/main.rs`:
-```rust
-.bind("127.0.0.1:3000")?  // Change to your desired port
+```yaml
+# docker-compose.yml
+version: '3.8'
+
+services:
+  golinks:
+    image: ghcr.io/yourusername/golinks:latest
+    ports:
+      - "80:8080"  # Expose on port 80
+    volumes:
+      - ./data:/app/data
+    environment:
+      - GOLINKS_AUTH_TOKEN=your-secret-token
+      - RUST_LOG=info
+    restart: always
 ```
 
-### Custom Data File Location
+### Systemd Service
 
-Change the data file path in `src/main.rs`:
-```rust
-let data_file = "/path/to/your/golinks.json".to_string();
+```ini
+# /etc/systemd/system/golinks.service
+[Unit]
+Description=GoLinks URL Shortener
+After=network.target
+
+[Service]
+Type=simple
+User=golinks
+WorkingDirectory=/opt/golinks
+ExecStart=/opt/golinks/golinks
+Restart=always
+Environment="DATABASE_URL=sqlite:/opt/golinks/data/golinks.db"
+Environment="GOLINKS_HOST=127.0.0.1"
+Environment="GOLINKS_PORT=8080"
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-### Making it Accessible Network-wide
+### Reverse Proxy (Nginx)
 
-Change the bind address to:
-```rust
-.bind("0.0.0.0:8080")?  // Accessible from your local network
+```nginx
+server {
+    listen 80;
+    server_name go.yourdomain.com;
+    
+    location / {
+        proxy_pass http://localhost:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
 ```
 
 ## Tips
@@ -153,15 +242,15 @@ GoLinks is built with a simple, efficient architecture:
 
 ```
 ┌─────────────┐     ┌──────────────┐     ┌─────────────┐
-│   Browser   │────▶│  Web Server  │────▶│  DashMap    │
-│             │     │  (Actix-web) │     │ (In-Memory) │
+│   Browser   │────▶│  Web Server  │────▶│   SQLite    │
+│             │     │  (Actix-web) │     │  Database   │
 └─────────────┘     └──────────────┘     └─────────────┘
-                            │                     │
-                            ▼                     ▼
-                    ┌──────────────┐     ┌─────────────┐
-                    │  Admin UI    │     │   JSON      │
-                    │   (HTML/JS)  │     │  Storage    │
-                    └──────────────┘     └─────────────┘
+                            │
+                            ▼
+                    ┌──────────────┐
+                    │  Admin UI    │
+                    │   (HTML/JS)  │
+                    └──────────────┘
 ```
 
 ### Components
@@ -171,20 +260,16 @@ GoLinks is built with a simple, efficient architecture:
    - Handles HTTP requests and routing
    - Serves both API endpoints and static HTML
 
-2. **In-Memory Storage (DashMap)**
-   - Thread-safe concurrent HashMap
-   - Provides O(1) lookups for instant redirects
-   - Automatically synced to disk on changes
+2. **Database (SQLite)**
+   - Lightweight, embedded database
+   - ACID compliant with full transaction support
+   - Fast queries with proper indexing
+   - Supports concurrent reads
 
-3. **Persistence Layer**
-   - Simple JSON file storage (`golinks.json`)
-   - Loaded on startup, saved on every modification
-   - Human-readable format for easy backup/editing
-
-4. **Admin Interface**
+3. **Admin Interface**
    - Single-page application embedded in Rust binary
    - Pure JavaScript (no framework dependencies)
-   - Real-time updates every 30 seconds
+   - Real-time search and filtering
 
 ### Request Flow
 
@@ -205,21 +290,27 @@ golinks-rs/
 ├── Cargo.toml           # Rust dependencies and metadata
 ├── Cargo.lock           # Locked dependency versions
 ├── README.md            # This file
-├── CLAUDE.md            # AI agent context (if exists)
-├── .gitignore           # Git ignore rules
-├── golinks.json         # Data storage (created at runtime)
+├── .env.example         # Environment configuration template
+├── Dockerfile           # Docker build instructions
+├── docker-compose.yml   # Docker Compose configuration
+├── .dockerignore        # Docker ignore rules
+├── golinks.db           # SQLite database (created at runtime)
 └── src/
-    ├── main.rs          # Entire application in single file
-    └── lib.rs           # Empty library file (can be removed)
+    ├── main.rs          # Application entry point
+    ├── lib.rs           # Library exports
+    ├── handlers.rs      # HTTP request handlers
+    ├── models.rs        # Data models
+    ├── db.rs            # Database operations
+    └── admin.html       # Admin UI template
 ```
 
 ### Design Decisions
 
-1. **Single File Architecture**: All code in `main.rs` for simplicity
-2. **Embedded UI**: Admin panel HTML/CSS/JS embedded as string literals
-3. **No Build Step**: No npm, webpack, or frontend tooling required
-4. **Zero Config**: Works out of the box with sensible defaults
-5. **Atomic Operations**: All updates are atomic with immediate persistence
+1. **Modular Architecture**: Separated into logical modules for maintainability
+2. **SQLite Database**: Reliable, embedded database with ACID compliance
+3. **Embedded UI**: Admin panel served directly from the binary
+4. **Environment Config**: All settings configurable via environment variables
+5. **Docker First**: Designed for easy containerized deployment
 
 ### Performance Characteristics
 

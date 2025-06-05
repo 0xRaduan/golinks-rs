@@ -1,0 +1,35 @@
+# Ignore build artifacts
+target/
+Dockerfile
+.dockerignore
+docker-compose.yml
+
+# Ignore version control
+.git/
+.gitignore
+
+# Ignore documentation
+*.md
+docs/
+
+# Ignore local data
+golinks.db
+golinks.db-shm
+golinks.db-wal
+*.json
+
+# Ignore environment files
+.env
+.env.*
+
+# Ignore IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Ignore benchmarks and tests
+benches/
+tests/
+*.bench
+*.test

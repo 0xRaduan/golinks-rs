@@ -2,43 +2,55 @@
 
 ## Project Overview
 
-GoLinks is a local URL shortener service written in Rust, similar to Google's internal `go/` links system. It allows users to create short, memorable links that redirect to longer URLs.
+GoLinks is a self-hosted URL shortener service written in Rust, similar to Google's internal `go/` links system. It allows users to create short, memorable links that redirect to longer URLs. The project is designed for easy deployment either locally or on servers.
 
 ## Key Features
 
-- **Local-first**: Runs entirely on localhost, no cloud dependencies
+- **Self-hosted**: Can run locally or on any server
 - **Web UI**: Admin panel at `http://localhost:8080/_/admin` for managing links
 - **API-driven**: Full REST API for programmatic access
-- **Fast redirects**: In-memory storage with O(1) lookup times
-- **Persistent**: Links saved to `golinks.json` file
+- **Fast redirects**: SQLite database with indexed lookups
+- **Persistent**: Links stored in SQLite database
 - **Statistics**: Tracks usage count and last access time
+- **Docker ready**: One-command deployment with Docker
+- **Configurable**: Environment variables for all settings
 
 ## Architecture Summary
 
 - **Single binary**: Everything compiled into one executable
 - **Web framework**: Actix-web for high-performance async HTTP
-- **Storage**: DashMap (concurrent HashMap) for in-memory storage
-- **UI**: Embedded HTML/CSS/JS in the binary (no separate frontend build)
-- **Data format**: JSON file for persistence
+- **Database**: SQLite for reliable, embedded storage
+- **UI**: Embedded HTML served directly from the binary
+- **Configuration**: Environment variables (GOLINKS_HOST, GOLINKS_PORT, DATABASE_URL, etc.)
 
 ## Code Structure
 
 ```
 src/
-├── main.rs    # Contains entire application (web server, API, storage, UI)
-└── lib.rs     # Empty, can be removed
+├── main.rs       # Application entry point and server setup
+├── lib.rs        # Library exports and shared types
+├── handlers.rs   # HTTP request handlers for API and redirects
+├── models.rs     # Data models (GoLink, AppState, etc.)
+├── db.rs         # Database operations and migrations
+└── admin.html    # Admin UI template (embedded in binary)
 ```
 
-The entire application is intentionally kept in a single file (`main.rs`) for simplicity.
+The application is modularly structured for maintainability while keeping deployment simple.
 
-## Key Components in main.rs
+## Key Components
 
-1. **Data Models**:
+1. **Data Models** (in `models.rs`):
    - `GoLink`: Main struct with short name, URL, timestamps, usage count
    - `GoLinkRequest`: API request struct for creating/updating links
-   - `AppState`: Shared application state with DashMap and file path
+   - `AppState`: Shared application state with database pool
 
-2. **API Endpoints**:
+2. **Database** (in `db.rs`):
+   - SQLite with SQLx for async operations
+   - Automatic schema migrations on startup
+   - Connection pooling for concurrent access
+   - Indexed columns for fast lookups
+
+3. **API Endpoints** (in `handlers.rs`):
    - `GET /{short}` - Redirect to full URL
    - `GET /_/admin` - Admin panel UI
    - `GET /_/api/links` - List all links
@@ -48,25 +60,38 @@ The entire application is intentionally kept in a single file (`main.rs`) for si
    - `GET /_/api/export` - Export all links as JSON
    - `POST /_/api/import` - Import links from JSON
 
-3. **Admin UI**:
-   - Embedded as a string literal in `admin_panel()` function
+4. **Admin UI**:
+   - Embedded HTML served from the binary
    - Pure HTML/CSS/JavaScript, no framework dependencies
-   - Auto-refreshes every 30 seconds
-   - Search, edit, delete, import/export functionality
+   - Real-time search and filtering
+   - Import/export functionality
 
 ## Common Tasks
 
 ### Running the Server
+
 ```bash
+# Option 1: Docker (recommended)
+docker-compose up -d
+
+# Option 2: From source
 cargo run
-# Server starts at http://localhost:8080
-# Admin panel at http://localhost:8080/_/admin
+
+# Option 3: With custom configuration
+GOLINKS_HOST=0.0.0.0 GOLINKS_PORT=3000 cargo run
 ```
+
+Server starts at http://localhost:8080 (or configured address)
+Admin panel at http://localhost:8080/_/admin
 
 ### Building for Production
 ```bash
+# Build optimized binary
 cargo build --release
 # Binary at target/release/golinks
+
+# Build Docker image
+docker build -t golinks .
 ```
 
 ### Testing API
@@ -78,30 +103,37 @@ curl -X POST http://localhost:8080/_/api/links \
 
 # Use the link
 curl -L http://localhost:8080/gh  # Redirects to GitHub
+
+# With authentication (if GOLINKS_AUTH_TOKEN is set)
+curl -X POST http://localhost:8080/_/api/links \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer your-token" \
+  -d '{"short":"gh","url":"https://github.com"}'
 ```
 
-## Important Notes
+## Important Configuration
 
-1. **Data File**: `golinks.json` is created automatically in the working directory
-2. **Port**: Default is 8080, hardcoded in main.rs
-3. **No Authentication**: Currently no auth, suitable for local/trusted networks only
-4. **Thread Safety**: DashMap handles concurrent access automatically
-5. **Error Handling**: Most errors are logged but don't crash the server
+1. **Database**: SQLite database at `golinks.db` (or `DATABASE_URL` path)
+2. **Port**: Default 8080, configurable via `GOLINKS_PORT`
+3. **Host**: Default 127.0.0.1, use `GOLINKS_HOST=0.0.0.0` for external access
+4. **Authentication**: Optional via `GOLINKS_AUTH_TOKEN` environment variable
+5. **Docker Volume**: Database persisted in Docker volume for data safety
 
 ## Future Improvements (Not Yet Implemented)
 
+- Full authentication/authorization system (basic auth token exists)
 - Browser extension for `go/` URL interception
 - Categories/tags for organizing links
 - Bulk operations in admin panel
-- Authentication/authorization
-- Analytics dashboard
-- Configurable port via CLI args or env vars
+- Analytics dashboard with charts
+- PostgreSQL support for high-scale deployments
+- Webhook notifications for link changes
 
 ## Dependencies
 
 Main dependencies from Cargo.toml:
 - `actix-web`: Web framework
-- `dashmap`: Concurrent HashMap
+- `sqlx`: Async SQL toolkit with SQLite support
 - `serde`/`serde_json`: JSON serialization
 - `chrono`: Timestamp handling
 - `tokio`: Async runtime
@@ -109,27 +141,65 @@ Main dependencies from Cargo.toml:
 
 ## Development Tips
 
-- All code changes go in `src/main.rs`
-- Admin UI changes require updating the HTML string in `admin_panel()`
-- No separate frontend build process needed
+- Code is modularly organized in separate files
+- Admin UI is in `src/admin.html` (embedded in binary)
+- Database schema changes go in `db.rs` migrations
 - Use `cargo watch -x run` for auto-restart during development
-- Logs are printed to stdout with `env_logger`
+- Enable debug logging with `RUST_LOG=debug`
+- SQLite database can be inspected with any SQLite client
 
 ## Testing
 
-Currently no automated tests. To add tests:
-1. Move core logic to lib.rs or separate modules
-2. Add unit tests for data structures and business logic
-3. Use `actix-web::test` for integration tests
+The project includes comprehensive test coverage:
+
+### Integration Tests (`tests/integration_tests.rs`)
+- Full API endpoint testing (create, read, update, delete)
+- Import/export functionality tests
+- Dynamic link pattern testing
+- Error handling and 404 responses
+- Uses temporary SQLite databases for test isolation
+
+### Performance Benchmarks (`benches/golinks_benchmark.rs`)
+- Redirect performance with various database sizes
+- CRUD operation benchmarks
+- Concurrent access testing
+- Dynamic link resolution performance
+- Run with: `cargo bench`
+
+### Running Tests
+```bash
+# Run all tests
+cargo test
+
+# Run tests with output
+cargo test -- --nocapture
+
+# Run benchmarks
+cargo bench
+```
 
 ## Deployment
 
-For production deployment:
+### Docker (Recommended)
+```bash
+docker-compose up -d
+```
+
+### Systemd Service
 1. Build release binary: `cargo build --release`
-2. Copy binary to server
-3. Run with systemd service or supervisor
-4. Consider reverse proxy (nginx) for HTTPS
-5. Backup `golinks.json` regularly
+2. Copy binary and create systemd service file
+3. Configure environment variables in service file
+4. Enable and start service
+
+### Cloud Platforms
+- Works on any platform supporting Docker
+- Single binary deployment possible on VPS
+- Database file should be on persistent volume
+
+### Backups
+- SQLite database file can be copied while running
+- Use `/_/api/export` endpoint for JSON backups
+- Consider automated backup scripts for production
 
 ## Marketing & Launch
 

@@ -1,0 +1,39 @@
+version: '3.8'
+
+services:
+  golinks:
+    build: .
+    container_name: golinks
+    ports:
+      - "8080:8080"
+    volumes:
+      # Persist database between container restarts
+      - golinks_data:/app/data
+    environment:
+      # Server configuration
+      - GOLINKS_HOST=0.0.0.0
+      - GOLINKS_PORT=8080
+      
+      # Database location (inside container)
+      - DATABASE_URL=sqlite:/app/data/golinks.db
+      
+      # Optional: Set authentication token
+      # - GOLINKS_AUTH_TOKEN=your-secret-token
+      
+      # Logging level
+      - RUST_LOG=info
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/_/admin"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    
+    # Restart policy
+    restart: unless-stopped
+
+volumes:
+  golinks_data:
+    driver: local

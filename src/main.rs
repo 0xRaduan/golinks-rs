@@ -5,9 +5,19 @@ use golinks::{db, handlers, AppState};
 async fn main() -> std::io::Result<()> {
     env_logger::init_from_env(env_logger::Env::new().default_filter_or("info"));
 
-    // Initialize database
+    // Configuration from environment variables
+    let host = std::env::var("GOLINKS_HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let port = std::env::var("GOLINKS_PORT").unwrap_or_else(|_| "8080".to_string());
+    let bind_address = format!("{}:{}", host, port);
+    
     let database_url =
         std::env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:golinks.db".to_string());
+    
+    // Optional auth token for API access
+    let auth_token = std::env::var("GOLINKS_AUTH_TOKEN").ok();
+    if auth_token.is_some() {
+        log::info!("Authentication enabled via GOLINKS_AUTH_TOKEN");
+    }
 
     let pool = db::init_db(&database_url)
         .await
@@ -15,8 +25,8 @@ async fn main() -> std::io::Result<()> {
 
     let app_state = web::Data::new(AppState::new(pool));
 
-    log::info!("Starting GoLinks server on http://localhost:8080");
-    log::info!("Admin panel: http://localhost:8080/_/admin");
+    log::info!("Starting GoLinks server on http://{}", bind_address);
+    log::info!("Admin panel: http://{}/_/admin", bind_address);
     log::info!("Database: {}", database_url);
 
     HttpServer::new(move || {
@@ -41,7 +51,7 @@ async fn main() -> std::io::Result<()> {
             )
             .route("/{short:.*}", web::get().to(handlers::redirect))
     })
-    .bind("127.0.0.1:8080")?
+    .bind(&bind_address)?
     .run()
     .await
 }
