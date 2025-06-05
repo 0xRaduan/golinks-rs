@@ -38,7 +38,7 @@ A fast, self-hosted URL shortener service written in Rust that allows you to cre
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/golinks-rs.git
+git clone https://github.com/0xRaduan/golinks-rs.git
 cd golinks-rs
 
 # Start with Docker Compose
@@ -56,14 +56,14 @@ docker run -d \
   --name golinks \
   -p 8080:8080 \
   -v golinks_data:/app/data \
-  ghcr.io/yourusername/golinks:latest
+  ghcr.io/0xRaduan/golinks:latest
 ```
 
 ### Option 3: Build from Source
 
 ```bash
 # Clone and build
-git clone https://github.com/yourusername/golinks-rs.git
+git clone https://github.com/0xRaduan/golinks-rs.git
 cd golinks-rs
 cargo build --release
 
@@ -166,7 +166,7 @@ version: '3.8'
 
 services:
   golinks:
-    image: ghcr.io/yourusername/golinks:latest
+    image: ghcr.io/0xRaduan/golinks:latest
     ports:
       - "80:8080"  # Expose on port 80
     volumes:
